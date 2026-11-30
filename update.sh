@@ -53,12 +53,30 @@ node_ok() {
 # a single command works on any machine without touching the system node.
 ensure_node() {
     node_ok && return 0
-    local dir
-    for dir in "$HOME"/.nvm/versions/node/v22.* "$HOME"/.nvm/versions/node/v20.* "$HOME"/.nvm/versions/node/v18.* \
-               "$HOME"/.local/share/zalo-node/*; do
-        [[ -x "$dir/bin/node" ]] || continue
-        PATH="$dir/bin:$PATH"
-        node_ok && return 0
+    # Scan the usual places for an already-installed Node 18-22 before downloading.
+    local cand major dir
+    local -a cands=()
+    # Every node on PATH (the first one may be too new while another is fine).
+    while IFS= read -r cand; do cands+=("$cand"); done < <(type -aP node nodejs 2>/dev/null | awk '!seen[$0]++')
+    for cand in "$HOME"/.nvm/versions/node/*/bin/node \
+                "$HOME"/.local/share/fnm/node-versions/*/installation/bin/node \
+                "$HOME"/.fnm/node-versions/*/installation/bin/node \
+                "$HOME"/.volta/tools/image/node/*/bin/node \
+                "$HOME"/.asdf/installs/nodejs/*/bin/node \
+                "$HOME"/.local/share/mise/installs/node/*/bin/node \
+                "$HOME"/n/bin/node /usr/local/n/versions/node/*/bin/node \
+                "$HOME"/.local/share/zalo-node/*/bin/node \
+                /usr/local/bin/node /usr/lib/nodejs/*/bin/node /opt/node*/bin/node \
+                /usr/local/lib/nodejs/*/bin/node /snap/node/current/bin/node; do
+        cands+=("$cand")
+    done
+    for cand in "${cands[@]}"; do
+        [[ -x "$cand" ]] || continue
+        major="$("$cand" -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null)" || continue
+        if (( major >= 18 && major <= 22 )); then
+            PATH="$(dirname -- "$cand"):$PATH"
+            node_ok && { echo "Using existing Node.js $("$cand" --version) at $cand"; return 0; }
+        fi
     done
     step 'Node.js 18-22 not found; downloading Node.js 22 (official build, checksum verified)'
     command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 && command -v sha256sum >/dev/null 2>&1 || \
