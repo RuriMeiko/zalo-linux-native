@@ -70,6 +70,12 @@
     style.id = 'zadark-native-style';
     style.textContent =
       '.zl-modal__container:has([class*="theme-promotion"]){display:none!important}' +
+      // ZaDark sizes only a few known wrappers (.card--text .text ...); this Zalo build
+      // renders message text in plain div/span inside .text-message__container, which
+      // therefore kept its own size. Emoji keep theirs.
+      'body.zadark .card--text .text-message__container,' +
+      'body.zadark .card--text .text-message__container :is(div,span,a,p):not([class*="emoji"]){' +
+        'font-size:var(--zadark-cnv-font-size)!important;line-height:var(--zadark-cnv-line-height)!important}' +
       '[' + ATTR + '="page"] .zadark-field{position:relative;min-width:160px;max-width:55%}' +
       '[' + ATTR + '="page"] .zadark-field select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}' +
       '[' + ATTR + '="page"] .zadark-text{width:100%;box-sizing:border-box;height:32px;padding:0 12px;border-radius:4px;' +
