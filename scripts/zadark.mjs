@@ -39,8 +39,19 @@ const LIGHT_PATCHED='updateThemeSetting(e) { e = 0; /* light-only */';
 const MAIN_LINE="require('./pc-dist/zadark/js/zadark-main.min');";
 const MAIN_ANCHOR="return require('./main-dist/main');";
 
+// ZaDark's font picker loads Google Fonts through a <link> to this host, which the
+// page's style-src blocks. Only the stylesheet host is added: font-src is already
+// open in Zalo's policy, so the font files themselves need nothing more.
+const GOOGLE_FONTS_HOST='https://fonts.googleapis.com';
+const CSP_META=/<meta http-equiv="Content-Security-Policy"[^>]*>/;
+function withFontsHost(html) {
+  return html.replace(CSP_META,meta=>meta.includes(GOOGLE_FONTS_HOST)?meta:meta.replace(/style-src ([^;"]*)/,(_,v)=>`style-src ${v.trimEnd()} ${GOOGLE_FONTS_HOST}`));
+}
+function withoutFontsHost(html) {
+  return html.replace(CSP_META,meta=>meta.split(' '+GOOGLE_FONTS_HOST).join(''));
+}
 function strip(html) {
-  return html.split(THEME_LOCK).join('').split(SETTINGS_TAG).join('').replace(/\n?[ \t]*<(?:link rel="stylesheet" href|script src)="(?:\.\/)?zadark\/[^"]*"(?:><\/script>|>)/g,'')
+  return withoutFontsHost(html).split(THEME_LOCK).join('').split(SETTINGS_TAG).join('').replace(/\n?[ \t]*<(?:link rel="stylesheet" href|script src)="(?:\.\/)?zadark\/[^"]*"(?:><\/script>|>)/g,'')
     .replace(/ data-zadark-(?:version|os)="[^"]*"/g,'')
     .replace(/<body\b[^>]*>/,body=>{
       let out=body.replace(/ class="([^"]*)"/,(_,c)=>{
@@ -57,7 +68,7 @@ function withBodyClasses(html) {
   });
 }
 export function patchPage(html,page,{themeLock=false}={}) {
-  let out=strip(html);
+  let out=withFontsHost(strip(html));
   if(themeLock) {
     const meta=out.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/);
     if(meta)out=out.replace(meta[0],meta[0]+THEME_LOCK);

@@ -74,11 +74,17 @@ try {
   const boot=await readFile(path.join(dir,'bootstrap.js'),'utf8');
   assert.ok(boot.indexOf("zadark-main.min")<boot.indexOf("return require('./main-dist/main');"),'main hook runs before the return');
 
-  // Privacy: ZaDark's remote hosts must not be allowed by the page policy.
+  // Privacy: api.zadark.com stays blocked. The only addition to the page policy is the
+  // Google Fonts stylesheet host in style-src, which the font picker needs.
   for(const f of files.slice(0,3)) {
     const text=await readFile(path.join(dir,f),'utf8');
-    assert.ok(!text.includes('api.zadark.com') && !text.includes('fonts.googleapis.com'),`${f} must not allow ZaDark remote hosts`);
-    assert.equal(text.match(/Content-Security-Policy[^>]*>/)?.[0],pristine[f].match(/Content-Security-Policy[^>]*>/)?.[0],`${f} CSP unchanged`);
+    assert.ok(!text.includes('api.zadark.com'),`${f} must not allow ZaDark remote hosts`);
+    const csp=text.match(/Content-Security-Policy[^>]*>/)?.[0],base=pristine[f].match(/Content-Security-Policy[^>]*>/)?.[0];
+    if(base) {
+      assert.equal(csp.split(' https://fonts.googleapis.com').join(''),base,`${f} CSP only gains the fonts host`);
+      assert.equal(csp.split('fonts.googleapis.com').length,2,`${f} fonts host added once`);
+      assert.match(csp,/style-src [^;"]*https:\/\/fonts\.googleapis\.com/,`${f} fonts host is in style-src`);
+    } else assert.equal(csp,base);
   }
 
   assert.deepEqual(await applyZaDark(dir),[],'apply is idempotent');
