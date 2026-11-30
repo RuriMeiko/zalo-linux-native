@@ -70690,7 +70690,8 @@ __SCRIPT_TYPE__ = "renderer",
                 if (!s.a.jxl.enable_thumb_file_jxl) return e;
                 let r = await createImageBitmap(e, {
                         resizeWidth: t,
-                        resizeHeight: n
+                        resizeHeight: n,
+ resizeQuality: "high"
                     }),
                     o = new OffscreenCanvas(t, n);
                 o.getContext("2d").drawImage(r, 0, 0, t, n), r.close();

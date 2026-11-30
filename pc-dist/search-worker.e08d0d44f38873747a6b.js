@@ -68677,7 +68677,8 @@ __ZaBUNDLENAME__ = "search-worker", __SCRIPT_TYPE__ = "web-worker",
                 if (!r.a.jxl.enable_thumb_file_jxl) return e;
                 let s = await createImageBitmap(e, {
                         resizeWidth: t,
-                        resizeHeight: n
+                        resizeHeight: n,
+ resizeQuality: "high"
                     }),
                     o = new OffscreenCanvas(t, n);
                 o.getContext("2d").drawImage(s, 0, 0, t, n), s.close();

@@ -60597,7 +60597,8 @@
                 if (!o.a.jxl.enable_thumb_file_jxl) return e;
                 let i = await createImageBitmap(e, {
                         resizeWidth: t,
-                        resizeHeight: n
+                        resizeHeight: n,
+ resizeQuality: "high"
                     }),
                     r = new OffscreenCanvas(t, n);
                 r.getContext("2d").drawImage(i, 0, 0, t, n), i.close();

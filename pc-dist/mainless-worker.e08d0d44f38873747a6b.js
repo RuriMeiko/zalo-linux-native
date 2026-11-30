@@ -9932,6 +9932,7 @@ __ZaBUNDLENAME__ = "mainless-worker", __SCRIPT_TYPE__ = "web-worker",
                         outputW: v,
                         outputH: w
                     } = _.calculateDimension(m, a, u ? u.degree : void 0), T = new OffscreenCanvas(v, w), A = T.getContext("2d");
+                    A.imageSmoothingQuality = "high";
                     c ? (T.width = y, T.height = b, _.calculateRotateAndDraw(m, T, A, {
                         outputW: v,
                         outputH: w,
@@ -9951,7 +9952,8 @@ __ZaBUNDLENAME__ = "mainless-worker", __SCRIPT_TYPE__ = "web-worker",
                     o();
                     let s = await createImageBitmap(t, {
                         resizeWidth: e,
-                        resizeHeight: n
+                        resizeHeight: n,
+ resizeQuality: "high"
                     });
                     const a = new OffscreenCanvas(e, n),
                         c = a.getContext("2d", {
