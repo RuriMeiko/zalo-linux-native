@@ -17,7 +17,7 @@ export const EXIT={OK:0,UPDATE_AVAILABLE:10,RUNNING:3,USAGE:2,FAILED:1};
 const DEFAULT_TIMEOUT_MS=120000;
 
 export function parseArgs(argv) {
-  const opts={appDir:null,timeoutMs:DEFAULT_TIMEOUT_MS,quiet:false,strict:false};
+  const opts={appDir:null,timeoutMs:DEFAULT_TIMEOUT_MS,quiet:false,strict:false,notify:true};
   for(let i=0;i<argv.length;i++) {
     const a=argv[i],value=()=>{const v=argv[++i];if(!v||v.startsWith('--'))throw new Error('Missing value for '+a);return v;};
     if(a==='--app-dir')opts.appDir=value();
@@ -28,6 +28,7 @@ export function parseArgs(argv) {
     }
     else if(a==='--quiet')opts.quiet=true;
     else if(a==='--strict')opts.strict=true;
+    else if(a==='--no-notify')opts.notify=false;
     else throw new Error('Unknown option: '+a);
   }
   return opts;
@@ -41,7 +42,7 @@ export async function resolveAppDir(appDir) {
 }
 // Runs one update pass. Resolves with {code,stdout,stderr,skipped}; never rejects.
 export async function applyUpdate(options={}) {
-  const {appDir,timeoutMs=DEFAULT_TIMEOUT_MS,spawnProcess=spawn,node=process.execPath}=options;
+  const {appDir,timeoutMs=DEFAULT_TIMEOUT_MS,spawnProcess=spawn,node=process.execPath,onLine=null}=options;
   const dir=await resolveAppDir(appDir);
   if(!dir)return {code:null,skipped:true,stdout:'',stderr:''};
   const script=path.join(dir,'scripts/update-native.mjs');
@@ -51,7 +52,14 @@ export async function applyUpdate(options={}) {
     let child;
     try {child=spawnProcess(node,[script,'--app-dir',dir],{stdio:['ignore','pipe','pipe']});}
     catch(error) {finish({code:EXIT.FAILED,stdout:'',stderr:String((error&&error.message)||error)});return;}
-    if(child.stdout)child.stdout.on('data',chunk=>{stdout+=chunk;});
+    let pending='';
+    if(child.stdout)child.stdout.on('data',chunk=>{
+      stdout+=chunk;
+      if(!onLine)return;
+      pending+=chunk;
+      const lines=pending.split('\n');pending=lines.pop();
+      for(const line of lines){try {onLine(line);} catch {}}
+    });
     if(child.stderr)child.stderr.on('data',chunk=>{stderr+=chunk;});
     child.once('error',error=>finish({code:EXIT.FAILED,stdout,stderr:String((error&&error.message)||error)}));
     child.once('close',code=>finish({code,stdout,stderr}));
@@ -78,13 +86,40 @@ export async function writeStamp(stateDir,result) {
       process.stderr.write('[update] '+(payload.message||'check failed')+'\n');
   }
 }
+// The updater prints one "[update] ..." line per stage and has no byte counter,
+// so the percentage is per stage, not per byte.
+export const STAGES=[
+  [/\[update\] fetching /,10,'Đang tải bản mới...'],
+  [/\[update\] preparing runtime/,35,'Đang chuẩn bị môi trường...'],
+  [/\[update\] installing into staging/,60,'Đang cài đặt...'],
+  [/\[update\] switching to the new version/,90,'Đang chuyển sang bản mới...'],
+  [/\[update\] updated to /,100,'Đã cập nhật xong. Đang mở Zalo...'],
+];
+export function stageFor(line) {
+  for(const [re,percent,text] of STAGES)if(re.test(line))return {percent,text};
+  return null;
+}
+// Best effort: notify-send is optional and a missing one must never block launch.
+export function makeNotifier(spawnProcess=spawn) {
+  return stage=>{
+    try {
+      const child=spawnProcess('notify-send',['-a','Zalo','-t',stage.percent>=100?'4000':'60000',
+        '-h','string:x-canonical-private-synchronous:zalo-update',
+        '-h','int:value:'+stage.percent,'Cập nhật Zalo',`${stage.text} ${stage.percent}%`],{stdio:'ignore'});
+      child.once('error',()=>{});
+      child.unref&&child.unref();
+    } catch {}
+  };
+}
 export function stateDir() {
   return path.join(process.env.XDG_STATE_HOME||path.join(homedir(),'.local/state'),'zalo-native-update');
 }
 async function main() {
   const opts=parseArgs(process.argv.slice(2));
   const appDir=opts.appDir||path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-  const result=await applyUpdate({appDir,timeoutMs:opts.timeoutMs});
+  const notify=opts.notify?makeNotifier():null;
+  const result=await applyUpdate({appDir,timeoutMs:opts.timeoutMs,
+    onLine:notify?line=>{const stage=stageFor(line);if(stage)notify(stage);}:null});
   if(!result.skipped)await writeStamp(stateDir(),result);
   if(!opts.quiet&&!result.skipped) {
     if(result.code===EXIT.OK)process.stdout.write('[update] up to date or updated before launch\n');
