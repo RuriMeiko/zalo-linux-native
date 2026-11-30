@@ -19788,6 +19788,7 @@
                                 originalHeight: t.height,
                                 entry: null === (m = e.log) || void 0 === m ? void 0 : m.entry
                             }), u = function(e, t, s = Ce.default.image_loader.max_original) {
+                                if (arguments[2] >= Ce.default.image_loader.max_original) return Pv.o.oriUrl;
                                 const a = Ce.default.image_loader.max_original,
                                     i = Ce.default.image_loader.max_hd,
                                     n = Ce.default.image_loader.max_normal,
