@@ -111059,12 +111059,25 @@ __ZaBUNDLENAME__ = "main", __SCRIPT_TYPE__ = "main",
                 try { new Notification({title: "Kiểm tra cập nhật", body}).show(); }
                 catch (e) { console.log("[update] " + body); }
             };
+            // process.execPath here is Electron, not Node: running the updater
+            // with it re-launches Electron without --no-sandbox and aborts with
+            // a SUID sandbox error. launch-installed.sh pins the real Node path.
+            let node = null;
+            try {
+                const launcher = fs.readFileSync(p.join(root, "launch-installed.sh"), "utf8");
+                const match = launcher.match(/^ZALO_INSTALLED_NODE='([^']+)'/m);
+                if (match && fs.existsSync(match[1])) node = match[1];
+            } catch (_) {}
+            if (!node) {
+                done("Không tìm thấy Node.js của bản cài đặt; hãy cài lại Zalo.");
+                return;
+            }
             if (!fs.existsSync(script)) {
                 done("Bản chạy từ mã nguồn: hãy dùng git pull.");
                 return;
             }
             done("Đang kiểm tra...");
-            cp.execFile(process.execPath, [script, "--check", "--app-dir", root],
+            cp.execFile(node, [script, "--check", "--app-dir", root],
                 {timeout: 180000}, (error, stdout, stderr) => {
                     if (error && error.code === 10)
                         return done("Có bản mới. Thoát hẳn Zalo rồi mở lại để cập nhật.");
@@ -111120,12 +111133,25 @@ __ZaBUNDLENAME__ = "main", __SCRIPT_TYPE__ = "main",
                 try { new Notification({title: "Kiểm tra cập nhật", body}).show(); }
                 catch (e) { console.log("[update] " + body); }
             };
+            // process.execPath here is Electron, not Node: running the updater
+            // with it re-launches Electron without --no-sandbox and aborts with
+            // a SUID sandbox error. launch-installed.sh pins the real Node path.
+            let node = null;
+            try {
+                const launcher = fs.readFileSync(p.join(root, "launch-installed.sh"), "utf8");
+                const match = launcher.match(/^ZALO_INSTALLED_NODE='([^']+)'/m);
+                if (match && fs.existsSync(match[1])) node = match[1];
+            } catch (_) {}
+            if (!node) {
+                done("Không tìm thấy Node.js của bản cài đặt; hãy cài lại Zalo.");
+                return;
+            }
             if (!fs.existsSync(script)) {
                 done("Bản chạy từ mã nguồn: hãy dùng git pull.");
                 return;
             }
             done("Đang kiểm tra...");
-            cp.execFile(process.execPath, [script, "--check", "--app-dir", root],
+            cp.execFile(node, [script, "--check", "--app-dir", root],
                 {timeout: 180000}, (error, stdout, stderr) => {
                     if (error && error.code === 10)
                         return done("Có bản mới. Thoát hẳn Zalo rồi mở lại để cập nhật.");
