@@ -8,7 +8,8 @@ for(const name of ['start.sh','update.sh']) {
   assert.equal(spawnSync('/bin/bash',['-n',root+name]).status,0);
   assert.ok(!script.includes('/tmp/'));
   assert.ok(!script.includes('realdtn2/'));
-  assert.ok(!/\b(rm|sudo|wget|unzip|mkfifo)\b/.test(script));
+  // update.sh may delete only the temp dir it created for the Node.js download.
+  assert.ok(!/\b(rm|sudo|wget|unzip|mkfifo)\b/.test(script.replace('rm -rf "$tmp"','')));
 }
 const schema=readFileSync(root+'scripts/test-native-call-schema.sh','utf8');
 assert.equal(spawnSync('/bin/bash',['-n',root+'scripts/test-native-call-schema.sh']).status,0);

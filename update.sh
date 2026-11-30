@@ -42,10 +42,42 @@ step() { printf '\n>>> %s\n' "$*"; }
 # --- prerequisites --------------------------------------------------------
 [[ "$(uname -s)" == 'Linux' && "$(uname -m)" == 'x86_64' ]] || \
     die 'Zalo currently supports Linux x86_64 only.'
-command -v node >/dev/null 2>&1 || die 'Node.js 18, 20 or 22 is required.'
-NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
-(( NODE_MAJOR >= 18 && NODE_MAJOR <= 22 )) || \
-    die "Node.js 18, 20 or 22 is required (found $(node --version))."
+node_ok() {
+    command -v node >/dev/null 2>&1 || return 1
+    local major
+    major="$(node -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null)" || return 1
+    (( major >= 18 && major <= 22 ))
+}
+# Zalo needs Node 18-22. If the default node is missing or too new, use an
+# nvm-installed one, or fetch the official Node 22 into a private directory so
+# a single command works on any machine without touching the system node.
+ensure_node() {
+    node_ok && return 0
+    local dir
+    for dir in "$HOME"/.nvm/versions/node/v22.* "$HOME"/.nvm/versions/node/v20.* "$HOME"/.nvm/versions/node/v18.* \
+               "$HOME"/.local/share/zalo-node/*; do
+        [[ -x "$dir/bin/node" ]] || continue
+        PATH="$dir/bin:$PATH"
+        node_ok && return 0
+    done
+    step 'Node.js 18-22 not found; downloading Node.js 22 (official build, checksum verified)'
+    command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 && command -v sha256sum >/dev/null 2>&1 || \
+        die 'curl, tar and sha256sum are needed to fetch Node.js.'
+    local base='https://nodejs.org/dist/latest-v22.x' sums line file want tmp
+    sums="$(curl -fsSL "$base/SHASUMS256.txt")" || die 'Could not download the Node.js checksum list.'
+    line="$(printf '%s\n' "$sums" | grep -E ' node-v22\.[0-9.]+-linux-x64\.tar\.xz$' | head -n1)"
+    [[ -n "$line" ]] || die 'No Node.js 22 linux-x64 build found in the checksum list.'
+    want="${line%% *}"; file="${line##* }"
+    tmp="$(mktemp -d)"
+    curl -fsSL "$base/$file" -o "$tmp/$file" || die 'Node.js download failed.'
+    [[ "$(sha256sum "$tmp/$file" | cut -d' ' -f1)" == "$want" ]] || die 'Node.js checksum mismatch; aborting.'
+    mkdir -p "$HOME/.local/share/zalo-node"
+    tar -xJf "$tmp/$file" -C "$HOME/.local/share/zalo-node" || die 'Could not unpack Node.js.'
+    rm -rf "$tmp"
+    PATH="$HOME/.local/share/zalo-node/${file%.tar.xz}/bin:$PATH"
+    node_ok || die 'The downloaded Node.js does not run on this machine.'
+}
+ensure_node
 command -v git >/dev/null 2>&1 || die 'git is required.'
 
 # --- locate or fetch the project checkout --------------------------------
@@ -94,12 +126,34 @@ esac
 #   3  Zalo is running, close it first
 #   2  usage error
 #   1  failure
+# Zalo cannot be replaced while it runs: close this installation's instance
+# first (and reopen it afterwards) so one command is enough.
+ZALO_WAS_RUNNING=0
+if [[ "$MODE" != 'check' ]]; then
+    for pid_dir in /proc/[0-9]*; do
+        pid="${pid_dir#/proc/}"
+        [[ "$(cat "$pid_dir/comm" 2>/dev/null)" == electron ]] || continue
+        cmd="$(tr '\0' ' ' <"$pid_dir/cmdline" 2>/dev/null)" || continue
+        [[ "$cmd" == *"--type="* || "$cmd" != *"$ZALO_INSTALL_DIR"* ]] && continue
+        step 'Closing the running Zalo'
+        ZALO_WAS_RUNNING=1
+        kill "$pid" 2>/dev/null || true
+    done
+    for _ in $(seq 1 20); do
+        pgrep -f "electron.*$ZALO_INSTALL_DIR" >/dev/null 2>&1 || break
+        sleep 0.5
+    done
+fi
 set +e
 node "$UPDATER" "${ARGS[@]}"
 CODE=$?
 set -e
 case "$CODE" in
-    0)  [[ "$MODE" == 'update' ]] && echo 'Done.' ;;
+    0)  [[ "$MODE" == 'update' ]] && echo 'Done.'
+        if [[ "$ZALO_WAS_RUNNING" == 1 ]]; then
+            step 'Reopening Zalo'
+            (setsid nohup "$ZALO_INSTALL_DIR/launch-installed.sh" >/dev/null 2>&1 &)
+        fi ;;
     10) echo 'An update is available. Run this command again without --check to install it.' ;;
     3)  echo 'Zalo is running. Quit it from the tray, then run this command again.' >&2 ;;
     *)  die "Update failed (exit $CODE). The previous installation was kept." ;;
